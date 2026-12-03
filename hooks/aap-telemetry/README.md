@@ -84,10 +84,10 @@ role: QA and BA people set it up exactly as above. The Intelligence Hub reads th
 project (the Delivery Lead's, the board's Task Activity, or the role they picked on Project
 Onboarding) and shows their use in Team › People › By role.
 
-| Role | HVE Core skills that fit |
-|---|---|
-| BA | `requirements-author` (BRD and PRD), `functional-planner` (PRD to work items), `backlog-plan` |
-| QA | `vally-tests` (conformance tests for prompts and agents), `code-review` |
+| Role | HVE Core skills that fit                                                                      |
+|------|-----------------------------------------------------------------------------------------------|
+| BA   | `requirements-author` (BRD and PRD), `functional-planner` (PRD to work items), `backlog-plan` |
+| QA   | `vally-tests` (conformance tests for prompts and agents), `code-review`                       |
 
 ## What is sent
 
