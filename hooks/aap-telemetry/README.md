@@ -77,6 +77,18 @@ first. Claude Code hides the `OTEL_*` variables from hooks, so in a cloud sessio
 (`CLAUDE_CODE_REMOTE=true`) the hook sends to the setup script's relay on
 `127.0.0.1:4318`, without a token: the session proxy adds it.
 
+## QA and BA
+
+The hook measures whoever runs HVE Core with the token of their project's link, whatever their
+role: QA and BA people set it up exactly as above. The Intelligence Hub reads their role on the
+project (the Delivery Lead's, the board's Task Activity, or the role they picked on Project
+Onboarding) and shows their use in Team › People › By role.
+
+| Role | HVE Core skills that fit                                                                      |
+|------|-----------------------------------------------------------------------------------------------|
+| BA   | `requirements-author` (BRD and PRD), `functional-planner` (PRD to work items), `backlog-plan` |
+| QA   | `vally-tests` (conformance tests for prompts and agents), `code-review`                       |
+
 ## What is sent
 
 Only hashes, enums and counts: session and task ids are SHA-256 of the repository and the id,
