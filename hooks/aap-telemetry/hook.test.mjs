@@ -110,3 +110,54 @@ test('keeps only sanitized records in the outbox when the send fails', async (t)
   const kept = readFileSync(path.join(home, '.aap-hve', 'outbox.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   assert.deepEqual(kept, [VALID]);
 });
+
+function runEvent(home, endpoint, event, input) {
+  const env = { ...process.env, HOME: home, USERPROFILE: home, AAP_HVE_HOME: path.join(home, '.aap-hve'), AAP_HVE_ENDPOINT: endpoint };
+  delete env.AAP_HVE_TELEMETRY;
+  delete env.OTEL_EXPORTER_OTLP_HEADERS;
+  const child = spawn(process.execPath, [HOOK, event], { cwd: home, env, stdio: ['pipe', 'ignore', 'ignore'] });
+  child.stdin.end(JSON.stringify({ cwd: home, ...input }));
+  return new Promise((resolve) => child.on('exit', resolve));
+}
+
+const attrsOf = (record) => Object.fromEntries(record.attributes.map((a) => [a.key, a.value.stringValue ?? a.value.intValue ?? a.value.boolValue]));
+
+test('a typed HVE slash command sends only the command name, never the prompt', async (t) => {
+  const server = await receiver(200);
+  const home = mkdtempSync(path.join(tmpdir(), 'aap-hve-'));
+  t.after(() => { server.close(); rmSync(home, { recursive: true, force: true }); });
+
+  await runEvent(home, server.url, 'userPromptSubmit', { session_id: 's1', prompt: '/hve-core:rpi-plan fix the secret-customer login' });
+
+  assert.equal(server.bodies.length, 1);
+  assert.ok(!JSON.stringify(server.bodies[0]).includes('secret-customer'));
+  const [record] = sentRecords(server.bodies[0]);
+  assert.equal(record.eventName, 'hve.agent.invoke');
+  const attrs = attrsOf(record);
+  assert.equal(attrs['hve.skill.name'], 'rpi-plan');
+  assert.equal(attrs['hve.invoke.via'], 'command');
+});
+
+test('prompts that are not HVE commands send nothing', async (t) => {
+  const server = await receiver(200);
+  const home = mkdtempSync(path.join(tmpdir(), 'aap-hve-'));
+  t.after(() => { server.close(); rmSync(home, { recursive: true, force: true }); });
+
+  for (const prompt of ['/deploy prod', 'please run /rpi-plan', 'rpi-plan', '/rpi-plan-x!x']) {
+    await runEvent(home, server.url, 'userPromptSubmit', { session_id: 's1', prompt });
+  }
+
+  assert.equal(server.bodies.length, 0);
+});
+
+test('a skill loaded by the model is sent with invoke via skill', async (t) => {
+  const server = await receiver(200);
+  const home = mkdtempSync(path.join(tmpdir(), 'aap-hve-'));
+  t.after(() => { server.close(); rmSync(home, { recursive: true, force: true }); });
+
+  await runEvent(home, server.url, 'postToolUse', { session_id: 's1', tool_name: 'Skill', tool_input: { skill: 'hve-core:rpi-research' } });
+
+  const attrs = attrsOf(sentRecords(server.bodies[0])[0]);
+  assert.equal(attrs['hve.skill.name'], 'rpi-research');
+  assert.equal(attrs['hve.invoke.via'], 'skill');
+});
