@@ -72,6 +72,9 @@ For a whole team, commit it in the repository's `.claude/settings.json` instead:
 
 Use the plugin or `npx ... --user`, not both, or each event is sent twice.
 
+After a hook update, update the plugin (`claude plugin update hve-core@hve-core-avanade`) or
+rerun the `npx` installer so typed commands are sent too.
+
 On Claude Code on the web, run the Intelligence Hub cloud setup script in the environment
 first. Claude Code hides the `OTEL_*` variables from hooks, so in a cloud session
 (`CLAUDE_CODE_REMOTE=true`) the hook sends to the setup script's relay on
@@ -93,14 +96,15 @@ Onboarding) and shows their use in Team › People › By role.
 
 Only hashes, enums and counts: session and task ids are SHA-256 of the repository and the id,
 cut to 32 hex; artifact kinds come from the `.copilot-tracking/<folder>`; agent and skill names
-only when they are HVE Core catalog names. No prompt, path, file name, slug or text.
+only when they are HVE Core catalog names. No prompt, path, file name, slug or text: for a
+prompt that starts with an HVE slash command only the command name is sent.
 
 | Event                                   | When                                                                                                                                             |
 |-----------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------|
 | `hve.session.start` / `hve.session.end` | the session starts / ends (duration, end reason)                                                                                                 |
 | `hve.artifact.write`                    | a file is written under `.copilot-tracking/` (kind only)                                                                                         |
 | `hve.rpi.transition`                    | an RPI state file changes phase or status (mode, blockers, decisions, follow-ups, document counts, plan critique and review run/skipped/pending) |
-| `hve.agent.invoke`                      | an HVE agent or skill is called                                                                                                                  |
+| `hve.agent.invoke`                      | an HVE agent or skill is called; `hve.invoke.via` says how: `command` (typed as a slash command such as `/rpi-plan`), `skill` or `subagent`      |
 
 The full contract is in the Intelligence Hub repository, `src/features/dev-telemetry/hve/contract.ts`.
 

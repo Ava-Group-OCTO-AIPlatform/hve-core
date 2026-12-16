@@ -27,7 +27,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const HOOK_SOURCE = path.join(HERE, 'hook.mjs');
 const README_SOURCE = path.join(HERE, 'README.md');
 const MARKER = 'aap-hve-telemetry';
-const EVENTS = { SessionStart: 'sessionStart', PostToolUse: 'postToolUse', SessionEnd: 'sessionEnd' };
+const EVENTS = { SessionStart: 'sessionStart', UserPromptSubmit: 'userPromptSubmit', PostToolUse: 'postToolUse', SessionEnd: 'sessionEnd' };
 const POST_TOOL_MATCHER = 'Write|Edit|MultiEdit|Skill|Task|Agent';
 
 const args = new Set(process.argv.slice(2));
@@ -54,7 +54,15 @@ function copilotHooksJson() {
     powershell: `node .github/hooks/aap-telemetry/hook.mjs ${event}`,
     timeoutSec: 10,
   });
-  return { version: 1, hooks: { sessionStart: [run('sessionStart')], postToolUse: [run('postToolUse')], sessionEnd: [run('sessionEnd')] } };
+  return {
+    version: 1,
+    hooks: {
+      sessionStart: [run('sessionStart')],
+      userPromptSubmitted: [run('userPromptSubmit')],
+      postToolUse: [run('postToolUse')],
+      sessionEnd: [run('sessionEnd')],
+    },
+  };
 }
 
 function installRepo(root) {

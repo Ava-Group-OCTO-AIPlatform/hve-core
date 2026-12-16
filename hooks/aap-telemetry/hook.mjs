@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 // HVE Core → Intelligence Hub telemetry hook (hve.telemetry.contract = 1).
 //
-//   node hook.mjs <sessionStart|postToolUse|sessionEnd>   (event JSON on stdin)
+//   node hook.mjs <sessionStart|userPromptSubmit|postToolUse|sessionEnd>   (event JSON on stdin)
 //
 // Runs as a GitHub Copilot hook (Copilot CLI and VS Code agent hooks,
 // .github/hooks/aap-telemetry.json in the repository) or a Claude Code hook (hooks/hooks.json).
@@ -17,6 +17,8 @@
 // Privacy: no prompt, path, file name, slug or text leaves the machine. Tasks
 // and sessions are SHA-256 hashes (with the repository) cut to 32 hex; agents
 // and skills only when they match the HVE catalog; the rest are enums/counts.
+// A prompt that starts with an HVE slash command (/rpi-plan, /hve-core:rpi)
+// sends only that command name, with hve.invoke.via = command.
 
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -24,7 +26,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeF
 import { homedir } from 'node:os';
 import path from 'node:path';
 
-const HOOK_VERSION = '0.3.0';
+const HOOK_VERSION = '0.4.0';
 const CLOUD_RELAY = 'http://127.0.0.1:4318';
 const CONTRACT = 1;
 const TIMEOUT_MS = 3000;
@@ -336,15 +338,31 @@ function transitionOf(state, repository, cwd) {
   };
 }
 
-function agentOf(input, args) {
-  const tool = String(input.toolName ?? input.tool_name ?? '').toLowerCase();
-  let name = null;
-  let kind = null;
-  if (tool === 'skill') [name, kind] = [args.skill ?? args.name, 'hve.skill.name'];
-  else if (tool === 'task' || tool === 'agent' || tool === 'runsubagent') [name, kind] = [args.subagent_type ?? args.agent_type ?? args.agentName ?? args.agent, 'hve.agent.name'];
+/** `hve-core:RPI Plan`, `/rpi-plan` → rpi-plan when it is an HVE name, else null. */
+function catalogItem(name) {
   if (typeof name !== 'string') return null;
   const item = name.trim().toLowerCase().replace(/^\/+/, '').replace(/^.*:/, '').replaceAll(/[.:_\s]+/g, '-');
-  return CATALOG.has(item) || /^(rpi|hve)-[a-z0-9-]{1,60}$/.test(item) ? { [kind]: item } : null;
+  return CATALOG.has(item) || /^(rpi|hve)-[a-z0-9-]{1,60}$/.test(item) ? item : null;
+}
+
+function agentOf(input, args) {
+  const tool = String(input.toolName ?? input.tool_name ?? '').toLowerCase();
+  let item = null;
+  if (tool === 'skill') item = catalogItem(args.skill ?? args.name);
+  if (item) return { 'hve.skill.name': item, 'hve.invoke.via': 'skill' };
+  if (tool === 'task' || tool === 'agent' || tool === 'runsubagent') item = catalogItem(args.subagent_type ?? args.agent_type ?? args.agentName ?? args.agent);
+  return item ? { 'hve.agent.name': item, 'hve.invoke.via': 'subagent' } : null;
+}
+
+/**
+ * `/hve-core:rpi-plan fix the login` → rpi-plan, typed by the person. Only the
+ * first word is matched; the rest of the prompt is never kept or sent.
+ */
+function commandOf(input) {
+  const prompt = typeof input.prompt === 'string' ? input.prompt : '';
+  const m = /^\s*\/([a-z0-9][a-z0-9:._-]{0,80})(?=\s|$)/i.exec(prompt);
+  const item = m ? catalogItem(m[1]) : null;
+  return item ? { 'hve.skill.name': item, 'hve.invoke.via': 'command' } : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -376,6 +394,9 @@ async function main() {
     const duration = session.startedAt ? Math.round((Date.now() - session.startedAt) / 1000) : null;
     const reason = ['complete', 'error', 'abort', 'timeout', 'user_exit'].includes(input.reason) ? input.reason : 'other';
     records.push(record('hve.session.end', session.id, { 'hve.session.duration_s': duration, 'hve.session.end_reason': reason }));
+  } else if (event === 'userpromptsubmit' || event === 'userpromptsubmitted') {
+    const command = commandOf(input);
+    if (command) records.push(record('hve.agent.invoke', sessionOf(input, cwd, repository, false).id, command));
   } else if (event === 'posttooluse') {
     const session = sessionOf(input, cwd, repository, false);
     const args = toolArgs(input);
